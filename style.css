@@ -5774,7 +5774,7 @@ body[data-page="admin"] .section-heading h1 {
 #game .action-strip { grid-template-columns: 1fr; margin: 0; }
 #game .action-strip .primary-button { min-height: 47px; width: 100%; }
 #game .has-answer :is(.case-hints, .time-panel, .guess-mode-tabs) { display: none; }
-#game .has-answer #guessMap { height: clamp(145px, 26svh, 300px); min-height: 145px; }
+#game .has-answer #guessMap { height: clamp(145px, 22svh, 260px); min-height: 145px; }
 #game .reveal-panel { margin: 0; padding: .95rem 1.1rem; outline: 0; }
 .case-total, .case-marks > div {
   display: flex;
@@ -5826,17 +5826,18 @@ body[data-page="admin"] .section-heading h1 {
 }
 @media (max-width: 900px) {
   #game .game-layout { grid-template-columns: minmax(0, 1fr); }
+  body.view-game .site-nav [data-view-target="home"] { display: block; }
   #game .guess-mode-tabs { display: none; }
   #game .detective-panel .time-panel, #game .detective-panel .where-panel { display: block; }
   #game .detective-panel.has-answer .time-panel { display: none; }
   #game .image-stage { min-height: 0; height: clamp(200px, 38svh, 460px); }
-  #game .image-stage img { max-height: 100%; max-width: 100%; height: 100%; width: 100%; }
+  #game .image-stage img { position: absolute; inset: 0; max-height: 100%; width: 100%; height: 100%; object-fit: contain; }
   #game .image-panel figcaption { min-height: 0; padding-top: .25rem; }
   #game #guessMap { height: clamp(215px, 35svh, 345px); }
   #game .round-bar h2, #editionName { max-width: 50vw; }
   #game .round-progress { max-width: 20vw; }
   #game .hint-actions button, #game .year-tools button { min-height: 42px; }
-  #game .detective-panel { scroll-margin-top: .35rem; }
+  #game .detective-panel { scroll-margin-top: 54px; }
 }
 @media (max-width: 700px) {
   #home .hero-content { margin-left: 0; }
@@ -5864,3 +5865,62 @@ body[data-page="admin"] .section-heading h1 {
   background: #b49456;
 }
 #game .map-status .answer-key::before { background: var(--archive-red-soft); }
+
+/* Map tools and the locally served fallback atlas. */
+.leaflet-container.atlas-visible { background: #a6c8cc !important; }
+.atlas-label {
+  color: #322a23;
+  text-shadow: 0 0 3px #fff, 1px 1px 1px #fff, -1px -1px 1px #fff;
+  font: 600 11px/16px "IBM Plex Sans", system-ui, sans-serif;
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+}
+#game .map-toolbar {
+  display: flex;
+  gap: .5rem;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: .36rem;
+}
+#game .map-status { padding: 0; }
+#expandMap {
+  flex: none;
+  padding: .2rem 0;
+  border: 0;
+  background: none;
+  color: #e3c48f;
+  font-size: .8rem;
+}
+#game.map-expanded { animation: none; }
+#game.map-expanded .where-panel {
+  display: flex;
+  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  z-index: 5000;
+  padding: .9rem;
+  background: var(--night);
+}
+#game.map-expanded #guessMap { flex: 1; height: auto; }
+#game.map-expanded #expandMap {
+  background: var(--archive-red-dark);
+  color: var(--bone-bright);
+  padding: .65rem;
+}
+body:has(#game.is-active.map-expanded) { overflow: hidden; }
+@media (min-width: 901px) {
+  #game .detective-panel { scroll-margin-top: 54px; }
+  #game .has-answer .action-strip {
+    position: sticky;
+    bottom: .6rem;
+    z-index: 500;
+    box-shadow: 0 10px 0 #161614;
+  }
+}
+@media (min-width: 901px) and (max-height: 790px) {
+  #game .has-answer { gap: .5rem; }
+  #game .reveal-panel { padding: .65rem .9rem; }
+  #game .case-story { -webkit-line-clamp: 3; font-size: .94rem; }
+  #game .case-marks { margin-block: .4rem; padding-block: .3rem; }
+}

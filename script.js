@@ -87,11 +87,9 @@ const SELF_HOSTED_IMAGE_MIRRORS = new Map([
 const EMPTY_IMAGE_PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 3'%3E%3Crect width='4' height='3' fill='%23e7d6b8'/%3E%3C/svg%3E";
 const DEFAULT_HERO_BACKGROUND = "assets/chronoscope-archive-room.jpg";
-const ENGLISH_MAP_TILE_URL =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}";
-const LOCAL_MAP_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-const ENGLISH_MAP_ATTRIBUTION =
-  'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; <a href="https://goto.arcgisonline.com/maps/World_Street_Map">sources &amp; terms</a>';
+const LOCAL_MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+let atlasData;
+
 const LOCAL_MAP_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const DEFAULT_HOME_IMAGES = [
@@ -1364,6 +1362,10 @@ function bindGameControls() {
   });
   $$("[data-hint]").forEach((button) => button.addEventListener("click", () => takeHint(button.dataset.hint)));
   $("#replaceRound").addEventListener("click", replaceUnavailableImage);
+  $("#expandMap").addEventListener("click", () => toggleMapSize());
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("#game").classList.contains("map-expanded")) toggleMapSize(false);
+  });
   bindTimelineControl();
   bindGuessModeControls();
   bindImageInspectorControls();
@@ -1795,6 +1797,13 @@ function applyInitialChallengeRoute() {
   }
 }
 
+function toggleMapSize(expand = !$("#game").classList.contains("map-expanded")) {
+  $("#game").classList.toggle("map-expanded", expand);
+  $("#expandMap").textContent = expand ? "Return to case ↙" : "Expand ↗";
+  $("#expandMap").setAttribute("aria-expanded", String(expand));
+  if (state.map) state.map.invalidateSize({ animate: false });
+}
+
 function initMap() {
   if (state.map) {
     state.map.invalidateSize();
@@ -1816,30 +1825,90 @@ function initMap() {
   state.map.on("click", handleMapClick);
 }
 
+// The small overview map is served alongside the game. It also provides a
+// playable map when the player's network cannot reach the street tile server.
 function addChronoscopeBaseLayers(map) {
-  const englishLabels = L.tileLayer(ENGLISH_MAP_TILE_URL, {
-    maxZoom: 19,
-    attribution: ENGLISH_MAP_ATTRIBUTION,
-  });
-  const localLabels = L.tileLayer(LOCAL_MAP_TILE_URL, {
+  const streets = L.tileLayer(LOCAL_MAP_TILE_URL, {
     maxZoom: 19,
     attribution: LOCAL_MAP_ATTRIBUTION,
   });
+  const atlas = L.layerGroup([], {
+    attribution: '<a href="https://www.naturalearthdata.com/">Natural Earth</a>',
+  });
+  const container = map.getContainer();
+  const labels = L.layerGroup();
+  let countries;
+  const labelAtlas = () => {
+    if (!countries || !map.hasLayer(atlas)) return;
+    labels.clearLayers();
+    const occupied = [];
+    const bounds = map.getBounds();
+    for (const { properties: { point, name } } of countries) {
+      if (!bounds.contains(point)) continue;
+      const { x, y } = map.latLngToContainerPoint(point);
+      const half = 4 + name.length * 3.2;
+      if (occupied.some((box) => Math.abs(box.y - y) < 18 && Math.abs(box.x - x) < half + box.half)) continue;
+      occupied.push({ x, y, half });
+      L.marker(point, {
+        interactive: false, keyboard: false,
+        icon: L.divIcon({
+          className: "atlas-label", html: escapeHtml(name),
+          iconSize: [half * 2, 16], iconAnchor: [half, 8],
+        }),
+      }).addTo(labels);
+    }
+  };
+  atlas.on("add", async () => {
+    container.classList.add("atlas-visible");
+    if (countries) {
+      labelAtlas();
+      return;
+    }
+    try {
+      atlasData ??= fetch("data/atlas.geojson").then((response) => {
+        if (!response.ok) throw new Error("Atlas unavailable");
+        return response.json();
+      });
+      const data = await atlasData;
+      if (countries || !map.hasLayer(atlas)) return;
+      countries = [...data.features].sort((a, b) => a.properties.rank - b.properties.rank);
+      L.geoJSON(data, {
+        interactive: false,
+        style: { color: "#988568", fillColor: "#ecdfc3", fillOpacity: 1, weight: 0.8 },
+      }).addTo(atlas);
+      labels.addTo(atlas);
+      labelAtlas();
+    } catch {
+      atlasData = null;
+      if (map.hasLayer(atlas)) {
+        map.removeLayer(atlas);
+        streets.addTo(map);
+      }
+    }
+  });
+  atlas.on("remove", () => container.classList.remove("atlas-visible"));
+  map.on("moveend", labelAtlas);
 
-  englishLabels.addTo(map);
-  const layerControl = L.control.layers(
-    {
-      "English labels": englishLabels,
-      "Local names (OpenStreetMap)": localLabels,
-    },
-    null,
-    { position: "topright", collapsed: true }
-  ).addTo(map);
-  const controlElement = layerControl.getContainer();
-  controlElement.setAttribute("aria-label", "Choose map label language");
-  controlElement.querySelector(".leaflet-control-layers-toggle")?.setAttribute("title", "Choose map labels");
-
-  return { englishLabels, localLabels, layerControl };
+  // Try the local atlas once, only if all tiles in a view failed.
+  let loaded = 0;
+  let errors = 0;
+  let failedOver = false;
+  streets.on("loading", () => { loaded = errors = 0; });
+  streets.on("tileload", () => { loaded += 1; });
+  streets.on("tileerror", () => { errors += 1; });
+  streets.on("load", () => {
+    if (loaded || !errors || failedOver || !map.hasLayer(streets)) return;
+    failedOver = true;
+    map.removeLayer(streets);
+    atlas.addTo(map);
+  });
+  streets.addTo(map);
+  const control = L.control.layers({
+    "Street map · local names": streets,
+    "World atlas · English": atlas,
+  }, null, { position: "topright", collapsed: true }).addTo(map);
+  control.getContainer().setAttribute("aria-label", "Choose a map");
+  control.getContainer().querySelector(".leaflet-control-layers-toggle")?.setAttribute("title", "Choose a map");
 }
 
 function createMapPinIcon(type) {
@@ -1876,6 +1945,7 @@ function loadRound() {
   state.isRevealed = false;
   clearMapLayers();
   state.hints.clear();
+  toggleMapSize(false);
   $(".detective-panel").classList.remove("has-answer");
   $("#clueText").replaceChildren();
   $$("[data-hint]").forEach((button) => { button.disabled = false; });
@@ -2081,7 +2151,7 @@ function handleMapClick(event) {
   }
 
   $("#submitGuess").disabled = !$("#yearInput").validity.valid;
-  $("#mapStatus").textContent = `Pin at ${formatCoordinate(state.guess.lat)}, ${formatCoordinate(state.guess.lng)} · Tap to move`;
+  $("#mapStatus").textContent = `${formatCoordinate(state.guess.lat)}, ${formatCoordinate(state.guess.lng)}`;
 }
 
 function submitGuess() {
@@ -2150,6 +2220,7 @@ function scoreRound(round, guess, guessedYear, hints = state.hints) {
 
 function revealRound(result) {
   state.isRevealed = true;
+  toggleMapSize(false);
   $(".detective-panel").classList.add("has-answer");
   $("#replaceRound").hidden = true;
   $("#refreshRound").hidden = true;
@@ -2208,7 +2279,7 @@ function revealRound(result) {
   `;
   panel.hidden = false;
   panel.focus({ preventScroll: true });
-  if (window.matchMedia("(max-width: 900px)").matches) {
+  if (window.matchMedia("(max-width: 900px)").matches || $("#nextRound").getBoundingClientRect().bottom > window.innerHeight) {
     $(".detective-panel").scrollIntoView({ block: "start" });
   }
 }

@@ -408,3 +408,9 @@ timeScore = Math.max(0, Math.round(2500 * Math.exp(-yearError / 30)));
 ## Design Notes
 
 Chronoscope is meant to feel like historical detective work rather than a school quiz. Strong entries reward visual reasoning: architecture, clothing, roads, signs, terrain, technology, material culture, and the quiet details of daily life.
+
+### Game checks and map data
+
+Run `node tools/check-game.mjs` to exercise the daily rotation, practice, shared challenges, scoring and saved results. No account or packages are needed.
+
+The detailed base map uses [OpenStreetMap](https://www.openstreetmap.org/copyright). The English overview in `data/atlas.geojson` is a small local fallback derived from the [Natural Earth 1:110m country boundaries](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_admin_0_countries.geojson). Coordinates are rounded to three decimals. Each feature retains the English name, label point and label rank. These are modern reference boundaries.

@@ -14,7 +14,7 @@ function element() {
     classList: { add() {}, remove() {}, toggle() {} },
     style: {}, dataset: {}, validity: { valid: true }, children: [],
     querySelector: lookup, append(item) { this.children.push(item); },
-    replaceChildren() { this.children = []; }, reportValidity: () => true,
+    replaceChildren() { this.children = []; }, reportValidity: () => true, getBoundingClientRect: () => ({ bottom: 0 }),
     setAttribute() {}, focus() {}, reset() {}, scrollIntoView() {},
   };
 }
