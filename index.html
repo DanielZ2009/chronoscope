@@ -20,7 +20,7 @@
       href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600;8..60,700&amp;display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=chronoscope-28" />
+    <link rel="stylesheet" href="style.css?v=chronoscope-29" />
     <!-- Google tag (gtag.js). Public pages only; admin.html intentionally omits analytics. -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-4NTPNH9KXJ"></script>
     <script>
@@ -31,7 +31,8 @@
     </script>
     <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="script.js?v=chronoscope-28" defer></script>
+    <script src="editions.js?v=chronoscope-29" defer></script>
+    <script src="script.js?v=chronoscope-29" defer></script>
   </head>
   <body class="view-home" data-page="main">
     <header class="site-header">
@@ -63,25 +64,32 @@
           <div class="hero-shade" aria-hidden="true"></div>
 
           <div class="hero-content">
-            <p class="kicker hero-kicker">Archive case &middot; today</p>
+            <p class="kicker hero-kicker"><span id="editionDate">The daily edition</span></p>
             <div class="logo-placeholder" aria-label="Chronoscope compass wax seal">
               <img src="assets/chronoscope-wax-seal.png" alt="Chronoscope compass wax seal" />
             </div>
             <h1>Chronoscope</h1>
-            <p class="hero-question">Where does this image show, and when?</p>
+            <p class="hero-question">Where in the world? When in history?</p>
             <p class="lead">
-              Read the traces. Place the subject on the map, estimate its year,
-              then open the historical record.
+              Study the image, drop a pin and choose a year. Then see what the archive reveals.
             </p>
             <div class="button-row hero-actions">
               <button class="primary-button" type="button" data-action="start-game">
-                Today's Case <span aria-hidden="true">&rarr;</span>
+                <span id="dailyLabel">Play today’s edition</span> <span aria-hidden="true">&rarr;</span>
+              </button>
+              <button class="secondary-button" type="button" data-action="start-practice">
+                <span id="practiceLabel">Practice</span>
               </button>
               <button class="text-button" type="button" data-view-target="archive">
                 Explore the Archive
               </button>
             </div>
-            <p class="sr-only" id="dataStatus" aria-live="polite"></p>
+            <p id="dailyStatus" aria-live="polite">Opening the archive…</p>
+            <div class="theme-picker" id="themePicker" hidden>
+              <p class="kicker">Play by theme &middot; 5 cases</p>
+              <div id="themeChoices"></div>
+            </div>
+            <p id="dataStatus" role="status"></p>
           </div>
 
           <p class="hero-catalogue" aria-hidden="true">
@@ -158,6 +166,43 @@
           <div class="record-metrics" id="playerRecordMetrics"></div>
         </section>
 
+        <div class="archive-index">
+          <section class="archive-index-section" aria-labelledby="dailyArchiveTitle">
+            <div class="archive-section-heading">
+              <div>
+                <p class="kicker">Dated editions</p>
+                <h3 id="dailyArchiveTitle">Daily Challenges</h3>
+              </div>
+            </div>
+            <div class="archive-list" id="dailyArchiveList">
+              <p class="loading-note">Loading the dated archive...</p>
+            </div>
+          </section>
+
+          <section class="archive-index-section" aria-labelledby="collectionArchiveTitle">
+            <div class="archive-section-heading">
+              <div>
+                <p class="kicker">Curator selections</p>
+                <h3 id="collectionArchiveTitle">Collections</h3>
+              </div>
+            </div>
+            <div class="archive-list" id="archiveCollectionList">
+              <p class="loading-note">Loading collections...</p>
+            </div>
+          </section>
+        </div>
+
+        <section class="practice-entry">
+          <div>
+            <p class="kicker">Open study</p>
+            <h3>Practice the published archive</h3>
+            <p>Unseen cases come first. Practice leaves your daily streak untouched.</p>
+          </div>
+          <button class="primary-button" type="button" data-action="start-practice">
+            Begin Practice <span aria-hidden="true">&rarr;</span>
+          </button>
+        </section>
+
         <section class="record-catalogue" aria-labelledby="recordCatalogueTitle">
           <div class="archive-section-heading catalogue-heading">
             <div>
@@ -199,43 +244,6 @@
             <button class="text-button compact-button" type="button" id="clearArchiveFilters">Clear filters</button>
           </div>
           <div class="record-grid" id="archiveRecordGrid"></div>
-        </section>
-
-        <div class="archive-index">
-          <section class="archive-index-section" aria-labelledby="dailyArchiveTitle">
-            <div class="archive-section-heading">
-              <div>
-                <p class="kicker">Dated editions</p>
-                <h3 id="dailyArchiveTitle">Past Challenges</h3>
-              </div>
-            </div>
-            <div class="archive-list" id="dailyArchiveList">
-              <p class="loading-note">Loading the dated archive...</p>
-            </div>
-          </section>
-
-          <section class="archive-index-section" aria-labelledby="collectionArchiveTitle">
-            <div class="archive-section-heading">
-              <div>
-                <p class="kicker">Curator selections</p>
-                <h3 id="collectionArchiveTitle">Collections</h3>
-              </div>
-            </div>
-            <div class="archive-list" id="archiveCollectionList">
-              <p class="loading-note">Loading collections...</p>
-            </div>
-          </section>
-        </div>
-
-        <section class="practice-entry">
-          <div>
-            <p class="kicker">Open study</p>
-            <h3>Practice the published archive</h3>
-            <p>A fresh selection for observation without affecting a dated challenge.</p>
-          </div>
-          <button class="primary-button" type="button" data-action="start-practice">
-            Begin Practice <span aria-hidden="true">&rarr;</span>
-          </button>
         </section>
       </section>
 
@@ -310,7 +318,7 @@
       <section class="screen game-screen" data-view="game" id="game">
         <div class="round-bar">
           <div class="case-identity">
-            <p class="kicker">Examination room</p>
+            <p class="kicker" id="editionName">Examination room</p>
             <h2 id="roundTitle">Case 01</h2>
           </div>
           <div class="round-progress-wrap" aria-label="Case progress">
@@ -318,7 +326,7 @@
             <strong id="roundCounter">01 / 05</strong>
           </div>
           <div class="round-meta">
-            <span><small>Reading</small><strong id="scorePreview">0 / 25,000</strong></span>
+            <span><small>Score</small><strong id="scorePreview">0 / 25,000</strong></span>
           </div>
         </div>
 
@@ -331,11 +339,23 @@
                   Fullscreen <span aria-hidden="true">&nearr;</span>
                 </button>
               </div>
-              <figcaption id="imageCaption">Archive image &middot; identifying record withheld</figcaption>
+              <figcaption>
+                <span id="imageCaption">Look for signs, clothing and the shape of the streets.</span>
+                <button type="button" id="refreshRound">Reload image</button>
+                <button type="button" id="replaceRound" hidden>Replace missing image</button>
+              </figcaption>
             </figure>
           </article>
 
           <section class="detective-panel" data-guess-mode="where" aria-label="Guess panel">
+            <div class="case-hints">
+              <div class="hint-actions">
+                <button type="button" data-hint="place">Place clue <span>−250</span></button>
+                <button type="button" data-hint="time">Date clue <span>−250</span></button>
+              </div>
+              <div id="clueText" aria-live="polite"></div>
+            </div>
+
             <div class="guess-mode-tabs" role="tablist" aria-label="Reading controls">
               <button class="is-active" type="button" role="tab" aria-selected="true" data-guess-mode="where">
                 Where
@@ -346,7 +366,7 @@
             </div>
 
             <div class="where-panel" data-guess-content="where">
-              <div class="map-status" id="mapStatus">No location selected</div>
+              <div class="map-status" id="mapStatus" aria-live="polite">Drop a pin on the map</div>
               <div id="guessMap" class="map-shell" aria-label="World map"></div>
             </div>
 
@@ -357,9 +377,16 @@
                   <strong id="yearDisplay">1900 CE</strong>
                 </div>
                 <label>
-                  Exact year
-                  <input id="yearInput" type="number" min="0" max="2100" step="1" />
+                  Your year
+                  <input id="yearInput" inputmode="numeric" type="number" required min="0" max="2100" step="1" />
                 </label>
+              </div>
+              <div class="year-tools">
+                <button type="button" data-years="-10" aria-label="Ten years earlier">−10</button>
+                <button type="button" data-years="-1" aria-label="One year earlier">−1</button>
+                <button type="button" id="toggleEra">All years</button>
+                <button type="button" data-years="1" aria-label="One year later">+1</button>
+                <button type="button" data-years="10" aria-label="Ten years later">+10</button>
               </div>
               <div
                 id="timeTimeline"
@@ -372,26 +399,22 @@
                 tabindex="0"
               >
                 <div class="time-track"></div>
-                <div class="time-era ce-era">Common Era</div>
+
                 <div class="time-century-marks" id="timeCenturyMarks" aria-hidden="true"></div>
                 <div class="time-marker" id="timeMarker"></div>
                 <div class="time-scale-labels" id="timeScaleLabels" aria-hidden="true"></div>
               </div>
             </section>
 
+            <section class="reveal-panel" id="revealPanel" hidden aria-live="polite" tabindex="-1"></section>
             <div class="action-strip">
               <button class="primary-button" type="button" id="submitGuess" disabled>
-                Submit Reading <span aria-hidden="true">&rarr;</span>
+                Submit guess <span aria-hidden="true">&rarr;</span>
               </button>
-              <button class="secondary-button" type="button" id="refreshRound">
-                Reload Image
-              </button>
-              <button class="secondary-button" type="button" id="nextRound" hidden>
+              <button class="primary-button" type="button" id="nextRound" hidden>
                 Next Case
               </button>
             </div>
-
-            <section class="reveal-panel" id="revealPanel" hidden aria-live="polite"></section>
           </section>
         </div>
       </section>
@@ -403,6 +426,11 @@
           <p id="finalScore" class="final-score">0 / 25,000</p>
           <p id="ratingTitle" class="rating-title"></p>
           <p id="resultRecordNote" class="result-record-note"></p>
+          <div class="button-row results-play">
+            <button type="button" class="primary-button" data-action="start-practice">Play fresh cases</button>
+            <button type="button" class="secondary-button" data-action="replay-challenge">Replay these cases</button>
+            <button type="button" class="text-button" data-view-target="archive">More challenges</button>
+          </div>
         </div>
 
         <section class="results-map-section" aria-labelledby="resultsMapTitle">
@@ -428,12 +456,10 @@
 
           <section class="share-panel">
             <h3>Share Result</h3>
-            <textarea id="shareText" readonly rows="4"></textarea>
+            <textarea id="shareText" readonly rows="5" aria-label="Share score and challenge link"></textarea>
             <div class="button-row">
               <button class="primary-button" type="button" id="copyResult">Copy Result</button>
-              <button class="secondary-button" type="button" data-action="replay-challenge">
-                Play Again
-              </button>
+              <button class="secondary-button" type="button" id="copyChallenge">Copy challenge link</button>
             </div>
             <p class="loading-note" id="copyResultStatus"></p>
           </section>

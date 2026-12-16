@@ -37,9 +37,20 @@ const MAX_ROUND_SCORE = MAX_LOCATION_SCORE + MAX_TIME_SCORE;
 const YEAR_MIN = 0;
 const YEAR_MAX = 2100;
 const TIMELINE_CENTURY_STEP = 100;
-const TIMELINE_LABEL_YEARS = [0, 500, 1000, 1500, 1800, 2100];
+const TIMELINE_LABEL_YEARS = [0, 500, 1000, 1500, 2100];
 const DEFAULT_YEAR = 1900;
+const DETAIL_YEAR_MIN = 1600;
+const DAILY_LENGTH = 3;
+const HINT_COST = 250;
 const SELF_HOSTED_IMAGE_MIRRORS = new Map([
+  [
+    "https://upload.wikimedia.org/wikipedia/commons/5/5e/Vincent_Willem_van_Gogh_076.jpg",
+    {
+      path: "assets/records/the-night-cafe.jpg",
+      source: "https://commons.wikimedia.org/wiki/File:Van_Gogh_-_The_Night_Caf%C3%A9_(1888).jpg",
+      rights: "Vincent van Gogh, The Night Café. Public-domain reproduction via Wikimedia Commons.",
+    },
+  ],
   [
     "https://www.artic.edu/iiif/2/f8fd76e9-c396-5678-36ed-6a348c904d27/full/1600,/0/default.jpg",
     {
@@ -130,6 +141,9 @@ const state = {
   currentRoundIndex: 0,
   guess: null,
   isRevealed: false,
+  hints: new Set(),
+  timelineMin: DETAIL_YEAR_MIN,
+  unavailable: new Set(),
   map: null,
   guessMarker: null,
   correctMarker: null,
@@ -239,18 +253,21 @@ async function initMainPage() {
   applyHashRoute();
   window.addEventListener("hashchange", applyHashRoute);
 
-  await loadSiteSettings();
-  await loadPublicQuestionSets();
-  await loadPublicDailyChallenges();
+  await Promise.all([loadSiteSettings(), loadPublicQuestionSets(), loadPublicDailyChallenges()]);
   await loadImageData();
+  addFeaturedSets();
+  renderPlayOptions();
   applyHomeGallery();
   renderPublicArchive();
   setStartControlsReady(state.images.length > 0);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.activeView === "home") renderPlayOptions();
+  });
   applyInitialChallengeRoute();
 }
 
 function setStartControlsReady(isReady) {
-  $$('[data-action="start-game"]').forEach((control) => {
+  $$('[data-action="start-game"], [data-action="start-practice"]').forEach((control) => {
     control.disabled = !isReady;
     control.setAttribute("aria-busy", String(!isReady));
   });
@@ -260,6 +277,7 @@ function bindNavigation() {
   $$("[data-view-target]").forEach((control) => {
     control.addEventListener("click", (event) => {
       event.preventDefault();
+      window.history.replaceState({}, "", window.location.pathname + (control.dataset.viewTarget === "home" ? "" : "#" + control.dataset.viewTarget));
       showView(control.dataset.viewTarget);
     });
   });
@@ -276,6 +294,7 @@ function bindNavigation() {
     control.addEventListener("click", replayActiveChallenge);
   });
 
+  $("#themeChoices").addEventListener("click", handlePublicArchiveAction);
   $("#dailyArchiveList")?.addEventListener("click", handlePublicArchiveAction);
   $("#archiveCollectionList")?.addEventListener("click", handlePublicArchiveAction);
   $("#clearPlayerRecord")?.addEventListener("click", clearPlayerRecord);
@@ -286,6 +305,7 @@ function showView(viewName) {
     screen.classList.toggle("is-active", screen.dataset.view === viewName);
   });
 
+  if (viewName === "home" && state.staticImages.length) renderPlayOptions();
   const previousView = state.activeView;
   state.activeView = viewName;
   document.body.classList.remove(
@@ -941,13 +961,18 @@ function renderDailyArchive() {
     return;
   }
 
-  if (state.dailyChallenges.length === 0) {
-    container.innerHTML = `
-      <div class="archive-empty-row">
-        <strong>No dated editions yet</strong>
-        <span>The regular game and curator collections remain available.</span>
-      </div>
-    `;
+  const editions = new Map(state.dailyChallenges.map((entry) => [entry.date, entry]));
+  const date = new Date();
+  for (let i = 0; i < 7; i += 1) {
+    const key = getLocalDateKey(date);
+    if (!editions.has(key)) {
+      const imageIds = dailyRounds(key).map((image) => image.id);
+      if (imageIds.length) editions.set(key, { date: key, title: "Daily edition", imageIds });
+    }
+    date.setDate(date.getDate() - 1);
+  }
+  if (!editions.size) {
+    container.textContent = "No challenges available yet.";
     return;
   }
 
@@ -957,7 +982,8 @@ function renderDailyArchive() {
       .map((session) => session.key)
   );
 
-  container.innerHTML = state.dailyChallenges
+  container.innerHTML = [...editions.values()]
+    .sort((a, b) => b.date.localeCompare(a.date))
     .map((challenge) => {
       const complete = completedDailyKeys.has(`daily:${challenge.date}`)
         ? '<span class="archive-complete">Read</span>'
@@ -1059,13 +1085,20 @@ function savePlayerResult(totalScore, maxScore, rating) {
     maxScore,
     percent,
     rating,
+    imageIds: state.results.map((result) => result.imageId),
     roundCount: state.rounds.length,
   };
 
   record.sessions.unshift(session);
-  writeJsonStorage(PLAYER_RECORD_STORAGE_KEY, { sessions: record.sessions.slice(0, 200) });
-  renderPlayerRecord();
-  return getPlayerRecordSummary(record.sessions);
+  const summary = getPlayerRecordSummary(record.sessions);
+  try {
+    writeJsonStorage(PLAYER_RECORD_STORAGE_KEY, { sessions: record.sessions.slice(0, 200) });
+    renderPlayerRecord();
+    renderDailyArchive();
+    return summary;
+  } catch {
+    return { ...summary, unsaved: true };
+  }
 }
 
 function getPlayerRecordSummary(sessions = readPlayerRecord().sessions) {
@@ -1084,6 +1117,8 @@ function getPlayerRecordSummary(sessions = readPlayerRecord().sessions) {
 
   let streak = 0;
   const cursor = new Date(`${getLocalDateKey()}T12:00:00`);
+  // Yesterday's streak is still alive until today's edition closes.
+  if (!validDailyDates.has(getLocalDateKey(cursor))) cursor.setDate(cursor.getDate() - 1);
   while (validDailyDates.has(getLocalDateKey(cursor))) {
     streak += 1;
     cursor.setDate(cursor.getDate() - 1);
@@ -1149,7 +1184,7 @@ function isPlayableImage(image) {
   return (
     image &&
     typeof image.title === "string" &&
-    typeof image.image === "string" &&
+    typeof image.image === "string" && image.image.trim().length > 0 &&
     Number.isFinite(Number(image.lat)) &&
     Number.isFinite(Number(image.lng)) &&
     Number.isFinite(Number(image.year))
@@ -1305,7 +1340,30 @@ function bindGameControls() {
   $("#yearInput").max = YEAR_MAX;
   setYearGuess(DEFAULT_YEAR);
 
-  $("#yearInput").addEventListener("input", (event) => setYearGuess(event.target.value));
+  $("#yearInput").addEventListener("input", (event) => {
+    const input = event.target;
+    $("#submitGuess").disabled = !state.guess || !input.validity.valid;
+    if (!input.validity.valid) return;
+    $("#yearDisplay").textContent = formatYearLabel(input.valueAsNumber);
+    updateTimelineMarker(input.valueAsNumber);
+  });
+  $("#yearInput").addEventListener("change", (event) => {
+    if (event.target.validity.valid) setYearGuess(event.target.value);
+  });
+  $("#yearInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.repeat && !$("#submitGuess").disabled) submitGuess();
+  });
+  $$("[data-years]").forEach((button) => button.addEventListener("click", () => {
+    const year = $("#yearInput").valueAsNumber;
+    setYearGuess((Number.isFinite(year) ? year : DEFAULT_YEAR) + Number(button.dataset.years));
+  }));
+  $("#toggleEra").addEventListener("click", () => {
+    const year = $("#yearInput").valueAsNumber;
+    setTimelineRange(state.timelineMin === YEAR_MIN ? DETAIL_YEAR_MIN : YEAR_MIN);
+    setYearGuess(Number.isFinite(year) ? Math.max(state.timelineMin, year) : DEFAULT_YEAR);
+  });
+  $$("[data-hint]").forEach((button) => button.addEventListener("click", () => takeHint(button.dataset.hint)));
+  $("#replaceRound").addEventListener("click", replaceUnavailableImage);
   bindTimelineControl();
   bindGuessModeControls();
   bindImageInspectorControls();
@@ -1367,13 +1425,44 @@ function bindImageInspectorControls() {
   });
 }
 
+function takeHint(type) {
+  const round = getCurrentRound();
+  if (!round || state.isRevealed || state.hints.has(type) || !["place", "time"].includes(type)) return;
+  state.hints.add(type);
+  const button = document.querySelector(`[data-hint="${type}"]`);
+  button.disabled = true;
+  const note = document.createElement("p");
+  if (type === "time") {
+    const start = Math.floor(round.year / 25) * 25;
+    note.textContent = `Date · Look between ${start} and ${Math.min(YEAR_MAX, start + 24)} CE.`;
+  } else {
+    const authored = typeof PLACE_CLUES !== "undefined" && PLACE_CLUES[round.id];
+    const lat = Math.floor(Math.abs(round.lat) / 15) * 15;
+    const hemisphere = round.lat < 0 ? "south" : "north";
+    const meridian = round.lng < 0 ? "west" : "east";
+    note.textContent = `Place · ${authored || `Look ${lat}°–${Math.min(90, lat + 15)}° ${hemisphere} of the equator, ${meridian} of Greenwich.`}`;
+  }
+  $("#clueText").append(note);
+}
+
+function setTimelineRange(minimum) {
+  state.timelineMin = minimum;
+  const timeline = $("#timeTimeline");
+  timeline.setAttribute("aria-valuemin", String(minimum));
+  timeline.setAttribute("aria-label", `Estimated year from ${minimum} to ${YEAR_MAX} CE`);
+  $("#toggleEra").textContent = minimum === YEAR_MIN ? "1600–2100" : "All years";
+  renderTimelineScale(timeline);
+}
+
 function setYearGuess(value) {
   const numericValue = Number.parseInt(value, 10);
   const safeYear = Number.isFinite(numericValue)
     ? Math.min(YEAR_MAX, Math.max(YEAR_MIN, numericValue))
     : DEFAULT_YEAR;
 
+  if (safeYear < state.timelineMin) setTimelineRange(YEAR_MIN);
   $("#yearInput").value = safeYear;
+  $("#submitGuess").disabled = !state.guess || state.isRevealed;
   $("#yearDisplay").textContent = formatYearLabel(safeYear);
   updateTimelineMarker(safeYear);
 }
@@ -1404,8 +1493,8 @@ function bindTimelineControl() {
   });
 
   timeline.addEventListener("keydown", (event) => {
-    const current = Number($("#yearInput").value) || DEFAULT_YEAR;
-    const step = event.shiftKey ? 100 : 25;
+    const current = Number($("#yearInput").value);
+    const step = event.shiftKey ? 10 : 1;
 
     if (event.key === "ArrowLeft") {
       event.preventDefault();
@@ -1417,7 +1506,7 @@ function bindTimelineControl() {
     }
     if (event.key === "Home") {
       event.preventDefault();
-      setYearGuess(YEAR_MIN);
+      setYearGuess(state.timelineMin);
     }
     if (event.key === "End") {
       event.preventDefault();
@@ -1433,32 +1522,33 @@ function renderTimelineScale(timeline) {
     return;
   }
 
-  const centuryCount = Math.floor((YEAR_MAX - YEAR_MIN) / TIMELINE_CENTURY_STEP);
+  const centuryCount = Math.floor((YEAR_MAX - state.timelineMin) / TIMELINE_CENTURY_STEP);
   markContainer.innerHTML = Array.from({ length: centuryCount + 1 }, (_, index) => {
-    const year = YEAR_MIN + index * TIMELINE_CENTURY_STEP;
+    const year = state.timelineMin + index * TIMELINE_CENTURY_STEP;
     const isMajor = year % 500 === 0 || year === YEAR_MAX;
     return `<span class="time-century-mark${isMajor ? " is-major" : ""}" style="left: ${timelineRatioFromYear(year) * 100}%"></span>`;
   }).join("");
 
-  labelContainer.innerHTML = TIMELINE_LABEL_YEARS.map((year, index) => {
-    const edgeClass = index === 0 ? " is-start" : index === TIMELINE_LABEL_YEARS.length - 1 ? " is-end" : "";
+  const years = state.timelineMin === YEAR_MIN ? TIMELINE_LABEL_YEARS : [1600, 1700, 1800, 1900, 2000, 2100];
+  labelContainer.innerHTML = years.map((year, index) => {
+    const edgeClass = index === 0 ? " is-start" : index === years.length - 1 ? " is-end" : "";
     const secondaryClass = year === 500 || year === 1500 ? " is-secondary" : "";
-    return `<span class="time-scale-label${edgeClass}${secondaryClass}" style="left: ${timelineRatioFromYear(year) * 100}%">${formatNumber(year)}</span>`;
+    return `<span class="time-scale-label${edgeClass}${secondaryClass}" style="left: ${timelineRatioFromYear(year) * 100}%">${year}</span>`;
   }).join("");
 }
 
 function yearFromTimelineRatio(ratio) {
   const safeRatio = Math.min(1, Math.max(0, ratio));
-  return Math.round(YEAR_MIN + safeRatio * (YEAR_MAX - YEAR_MIN));
+  return Math.round(state.timelineMin + safeRatio * (YEAR_MAX - state.timelineMin));
 }
 
 function timelineRatioFromYear(year) {
   const numericYear = Number(year);
   const safeYear = Math.min(
     YEAR_MAX,
-    Math.max(YEAR_MIN, Number.isFinite(numericYear) ? numericYear : DEFAULT_YEAR)
+    Math.max(state.timelineMin, Number.isFinite(numericYear) ? numericYear : DEFAULT_YEAR)
   );
-  return (safeYear - YEAR_MIN) / (YEAR_MAX - YEAR_MIN);
+  return (safeYear - state.timelineMin) / (YEAR_MAX - state.timelineMin);
 }
 
 function updateTimelineMarker(year) {
@@ -1474,34 +1564,59 @@ function updateTimelineMarker(year) {
   timeline.setAttribute("aria-valuetext", formatYearLabel(year));
 }
 
-function startGame() {
-  const todayChallenge = state.dailyChallenges.find((challenge) => challenge.date === getLocalDateKey());
-  if (todayChallenge && startDailyChallenge(todayChallenge.date)) {
-    return;
-  }
-
-  const settings = readPublicGameSettings();
-  state.images = resolvePublicGameImagePool(state.staticImages, settings);
-
-  if (state.images.length === 0) {
-    const status = $("#dataStatus");
-    if (status) {
-      status.textContent = "No playable images are available.";
+function addFeaturedSets() {
+  if (typeof FEATURED_SETS === "undefined") return;
+  const ids = new Set(state.staticImages.map((image) => image.id));
+  for (const set of FEATURED_SETS) {
+    if (!getPublicQuestionSet(set.id) && set.imageIds.every((id) => ids.has(id))) {
+      state.publicQuestionSets.push({ ...set, isPublic: true, featured: true });
     }
-    showView("home");
-    return;
   }
+}
 
-  const roundCount = Math.min(getConfiguredRoundCount(settings), state.images.length);
-  const pool = selectDailyRoundPool(state.images, roundCount, settings);
+function renderPlayOptions() {
+  const date = getLocalDateKey();
+  const count = dailyRounds(date).length;
+  const practice = Math.min(getConfiguredRoundCount(readPublicGameSettings()), state.staticImages.length);
+  const sessions = readPlayerRecord().sessions;
+  const played = sessions.find((session) => session.key === `daily:${date}`);
+  const streak = getPlayerRecordSummary(sessions).streak;
+  $("#editionDate").textContent = `Daily edition  ·  ${formatArchiveDate(date)}`;
+  $("#dailyLabel").textContent = count
+    ? `${played ? "Replay" : "Play"} today’s ${count === 1 ? "case" : count + " cases"}`
+    : "Play today’s edition";
+  $("#practiceLabel").textContent = practice ? `Practice · ${practice}` : "Practice";
+  $("#dailyStatus").textContent = count
+    ? [played ? `Last score  ${formatNumber(played.score)} / ${formatNumber(played.maxScore)}` : "A new edition every day at midnight.",
+        streak ? `${streak}-day streak` : ""].filter(Boolean).join("  ·  ")
+    : "The archive couldn’t load. Refresh the page to try again.";
+  const themes = state.publicQuestionSets.filter((set) => set.featured);
+  $("#themePicker").hidden = !themes.length;
+  $("#themeChoices").innerHTML = themes.map((set) =>
+    `<button type="button" data-action="play-collection" data-set-id="${escapeAttribute(set.id)}">${escapeHtml(set.title)}</button>`
+  ).join("");
+}
 
-  beginGame(pool.slice(0, roundCount), {
-    type: "selection",
-    key: `selection:${getLocalDateKey()}:${pool.slice(0, roundCount).map((image) => image.id).join(",")}`,
-    label: cleanString(settings.activeSetName) || "Today's Selection",
-    date: getLocalDateKey(),
-    shareUrl: OFFICIAL_SITE_URL,
-  });
+function dailyRounds(date) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > getLocalDateKey()) return [];
+  const midnight = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== date) return [];
+  const curated = state.dailyChallenges.find((entry) => entry.date === date);
+  if (curated) {
+    const rounds = resolveImagesByIds(curated.imageIds).slice(0, curated.roundCount);
+    if (rounds.length) return rounds;
+  }
+  const settings = readPublicGameSettings();
+  // Freeze the automatic pool at the start of each date so new uploads don't change a shared edition.
+  const pool = resolvePublicGameImagePool(state.staticImages, settings)
+    .filter((image) => !image.createdAt || Date.parse(image.createdAt) <= midnight);
+  if (!pool.length && date === getLocalDateKey()) pool.push(...state.images);
+  const count = Math.min(DAILY_LENGTH, getConfiguredRoundCount(settings), pool.length);
+  return selectDailyRoundPool(pool, count, settings, date);
+}
+
+function startGame() {
+  return startDailyChallenge(getLocalDateKey());
 }
 
 function beginGame(rounds, challengeContext) {
@@ -1513,6 +1628,8 @@ function beginGame(rounds, challengeContext) {
   }
 
   state.rounds = playableRounds;
+  const url = new URL(challengeContext.shareUrl);
+  window.history.replaceState({}, "", window.location.pathname + url.search);
   state.results = [];
   state.currentRoundIndex = 0;
   state.guess = null;
@@ -1544,19 +1661,18 @@ function beginGame(rounds, challengeContext) {
 }
 
 function startDailyChallenge(date) {
-  const challenge = state.dailyChallenges.find((entry) => entry.date === date);
-  if (!challenge) {
-    showArchiveMessage("That dated challenge is not available in the public archive.");
+  const rounds = dailyRounds(date);
+  if (!rounds.length) {
+    showArchiveMessage("That edition is unavailable. Choose another date below.");
     return false;
   }
-
-  const rounds = resolveImagesByIds(challenge.imageIds).slice(0, challenge.roundCount);
+  const curated = state.dailyChallenges.find((entry) => entry.date === date);
   return beginGame(rounds, {
     type: "daily",
-    key: `daily:${challenge.date}`,
-    label: challenge.title,
-    date: challenge.date,
-    shareUrl: `${OFFICIAL_SITE_URL}?daily=${encodeURIComponent(challenge.date)}`,
+    key: `daily:${date}`,
+    label: curated?.title || `Daily · ${formatArchiveDate(date)}`,
+    date,
+    shareUrl: `${OFFICIAL_SITE_URL}?daily=${encodeURIComponent(date)}`,
   });
 }
 
@@ -1577,15 +1693,47 @@ function startQuestionSet(setId) {
   });
 }
 
+function practiceRounds(images, count, sessions, seed) {
+  const lastSeen = new Map();
+  // Sessions are newest first. Shuffle ties, then deal unseen and least recent cases first.
+  sessions.forEach((session, index) => {
+    if (!Array.isArray(session.imageIds)) return;
+    session.imageIds.forEach((id) => {
+      if (!lastSeen.has(id)) lastSeen.set(id, index);
+    });
+  });
+  const age = (image) => lastSeen.get(image.id) ?? sessions.length;
+  return seededShuffle([...images], seed).sort((a, b) => age(b) - age(a)).slice(0, count);
+}
+
+function practiceToken(image) {
+  return hashString(String(image.id)).toString(36);
+}
+
+function practiceLink(rounds) {
+  return `${OFFICIAL_SITE_URL}?play=${rounds.map(practiceToken).join(".")}`;
+}
+
 function startPracticeGame() {
-  const images = state.staticImages.filter(isPlayableImage);
-  const roundCount = Math.min(getConfiguredRoundCount(readPublicGameSettings()), images.length);
-  const rounds = seededShuffle([...images], `practice:${Date.now()}`).slice(0, roundCount);
-  beginGame(rounds, {
-    type: "practice",
-    key: `practice:${Date.now()}`,
-    label: "Archive Practice",
-    shareUrl: `${OFFICIAL_SITE_URL}#archive`,
+  const images = state.staticImages.filter((image) => isPlayableImage(image) && !state.unavailable.has(image.id));
+  const count = getConfiguredRoundCount(readPublicGameSettings());
+  const key = `practice:${Date.now()}`;
+  const rounds = practiceRounds(images, count, readPlayerRecord().sessions, key);
+  return beginGame(rounds, { type: "practice", key, label: "Practice", shareUrl: practiceLink(rounds) });
+}
+
+function startSharedGame(key) {
+  const tokens = key.split(".");
+  const byToken = new Map(state.staticImages.map((image) => [practiceToken(image), image]));
+  if (tokens.length > MAX_ROUNDS || new Set(tokens).size !== tokens.length ||
+      !tokens.every((token) => byToken.has(token))) {
+    showView("archive");
+    showArchiveMessage("This link is incomplete or a case is no longer available.");
+    return false;
+  }
+  const rounds = tokens.map((token) => byToken.get(token));
+  return beginGame(rounds, {
+    type: "practice", key: `shared:${key}`, label: "Shared challenge", shareUrl: practiceLink(rounds),
   });
 }
 
@@ -1610,18 +1758,8 @@ function handlePublicArchiveAction(event) {
     return;
   }
 
-  if (button.dataset.action === "play-daily") {
-    const date = cleanString(button.dataset.challengeDate);
-    if (startDailyChallenge(date)) {
-      window.history.pushState({}, "", `${window.location.pathname}?daily=${encodeURIComponent(date)}`);
-    }
-  }
-  if (button.dataset.action === "play-collection") {
-    const setId = cleanString(button.dataset.setId);
-    if (startQuestionSet(setId)) {
-      window.history.pushState({}, "", `${window.location.pathname}?set=${encodeURIComponent(setId)}`);
-    }
-  }
+  if (button.dataset.action === "play-daily") startDailyChallenge(cleanString(button.dataset.challengeDate));
+  if (button.dataset.action === "play-collection") startQuestionSet(cleanString(button.dataset.setId));
 }
 
 function applyInitialChallengeRoute() {
@@ -1634,6 +1772,10 @@ function applyInitialChallengeRoute() {
   const recordId = cleanString(params.get("record"));
   const dailyDate = cleanString(params.get("daily"));
   const setId = cleanString(params.get("set"));
+  if (params.has("play")) {
+    startSharedGame(cleanString(params.get("play")));
+    return;
+  }
   if (recordId) {
     if (!openArchiveRecord(recordId, { updateHistory: false })) {
       showView("archive");
@@ -1665,7 +1807,7 @@ function initMap() {
   }
 
   state.map = L.map("guessMap", {
-    minZoom: 2,
+    minZoom: 0,
     worldCopyJump: true,
   }).setView([22, 12], 2);
 
@@ -1733,6 +1875,12 @@ function loadRound() {
   state.guess = null;
   state.isRevealed = false;
   clearMapLayers();
+  state.hints.clear();
+  $(".detective-panel").classList.remove("has-answer");
+  $("#clueText").replaceChildren();
+  $$("[data-hint]").forEach((button) => { button.disabled = false; });
+  $("#editionName").textContent = state.activeChallenge.label;
+  setTimelineRange(DETAIL_YEAR_MIN);
   setYearGuess(DEFAULT_YEAR);
 
   const caseNumber = state.currentRoundIndex + 1;
@@ -1742,7 +1890,7 @@ function loadRound() {
   renderRoundProgress();
   setGuessMode("where");
   setRoundImage(round, { forceReset: true });
-  $("#mapStatus").textContent = "No location selected";
+  $("#mapStatus").textContent = state.map ? "Drop a pin on the map" : "Map unavailable. Refresh to retry.";
   $("#submitGuess").disabled = true;
   $("#submitGuess").hidden = false;
   $("#refreshRound").hidden = false;
@@ -1752,7 +1900,8 @@ function loadRound() {
   $("#revealPanel").innerHTML = "";
 
   if (state.map) {
-    state.map.setView([22, 12], 2);
+    state.map.invalidateSize({ pan: false });
+    state.map.setView([22, 12], 1, { animate: false });
     setTimeout(() => state.map.invalidateSize(), 80);
   }
 }
@@ -1786,6 +1935,7 @@ function setRoundImage(round, options = {}) {
   state.imageLoadToken = token;
   const imageUrl = safeImageUrl(round.image);
 
+  $("#replaceRound").hidden = true;
   image.classList.add("is-loading");
   image.alt = `Archival image for round ${state.currentRoundIndex + 1}`;
   if (caption) {
@@ -1810,11 +1960,13 @@ function setRoundImage(round, options = {}) {
     }
     image.classList.remove("is-loading");
     if (caption) {
-      caption.textContent = "Image could not load. Use Reload Image or try again shortly.";
+      caption.textContent = "Image unavailable. Retry or swap it for a practice case.";
+      $("#replaceRound").hidden = state.isRevealed || !replacementImage();
     }
   };
 
   const assignImage = () => {
+    if (state.imageLoadToken !== token) return;
     image.onload = handleLoad;
     image.onerror = handleError;
     image.src = imageUrl;
@@ -1832,17 +1984,25 @@ function setRoundImage(round, options = {}) {
 
 function refreshCurrentRound() {
   const round = getCurrentRound();
-  if (!round) {
-    return;
-  }
+  if (round) setRoundImage(round, { forceReset: true, manual: true });
+}
 
-  setRoundImage(round, { forceReset: true, manual: true });
-  if (state.map) {
-    state.map.invalidateSize();
-    if (!state.isRevealed) {
-      state.map.setView([22, 12], 2);
-    }
-  }
+function replacementImage() {
+  const used = new Set(state.rounds.map((round) => round.id));
+  return state.staticImages.find((image) => !used.has(image.id) && !state.unavailable.has(image.id));
+}
+
+function replaceUnavailableImage() {
+  const replacement = replacementImage();
+  if (state.isRevealed || !replacement || $("#replaceRound").hidden) return;
+  state.unavailable.add(getCurrentRound().id);
+  state.rounds[state.currentRoundIndex] = replacement;
+  // A substituted set has a distinct share link and can't count as a daily result.
+  state.activeChallenge = {
+    type: "practice", key: `practice:${Date.now()}`, label: "Practice · replacement case",
+    shareUrl: practiceLink(state.rounds),
+  };
+  loadRound();
 }
 
 function getRoundImageCaption() {
@@ -1850,7 +2010,7 @@ function getRoundImageCaption() {
   if (state.isRevealed && result) {
     return `${result.title} - ${result.locationName}, ${result.yearRange || formatYearLabel(result.actualYear)}`;
   }
-  return "Archive image - identifying record withheld";
+  return "Look for lettering, clothing and the shape of the landscape.";
 }
 
 function openImageInspector() {
@@ -1909,10 +2069,8 @@ function handleMapClick(event) {
     return;
   }
 
-  state.guess = {
-    lat: event.latlng.lat,
-    lng: event.latlng.lng,
-  };
+  const point = event.latlng.wrap();
+  state.guess = { lat: point.lat, lng: point.lng };
 
   if (state.guessMarker) {
     state.guessMarker.setLatLng(event.latlng);
@@ -1922,8 +2080,8 @@ function handleMapClick(event) {
     }).addTo(state.map);
   }
 
-  $("#submitGuess").disabled = false;
-  $("#mapStatus").textContent = `Location selected: ${formatCoordinate(state.guess.lat)}, ${formatCoordinate(state.guess.lng)}`;
+  $("#submitGuess").disabled = !$("#yearInput").validity.valid;
+  $("#mapStatus").textContent = `Pin at ${formatCoordinate(state.guess.lat)}, ${formatCoordinate(state.guess.lng)} · Tap to move`;
 }
 
 function submitGuess() {
@@ -1933,6 +2091,7 @@ function submitGuess() {
     return;
   }
 
+  if (state.isRevealed || !$("#yearInput").reportValidity()) return;
   const guessedYear = Number($("#yearInput").value);
   const result = scoreRound(round, state.guess, guessedYear);
   state.results.push(result);
@@ -1942,16 +2101,26 @@ function submitGuess() {
 /*
   Scoring:
   - Location uses the Haversine formula to calculate distance in kilometers.
-  - Time uses absolute year difference.
+  - Time uses distance to the documented date or interval, inclusive.
   - Both scores decay exponentially so close guesses score high and distant
     guesses taper toward zero without needing hard cutoffs.
 */
-function scoreRound(round, guess, guessedYear) {
+function timeError(round, year) {
+  const range = /^(\d{1,4})\s*(?:–|—|-|to)\s*(\d{1,4})(?:\s*CE)?$/i.exec(round.yearRange || "");
+  const centre = Number(round.year);
+  if (range && Number(range[1]) <= centre && centre <= Number(range[2])) {
+    return Math.max(0, Number(range[1]) - year, year - Number(range[2]));
+  }
+  return Math.abs(year - centre);
+}
+
+function scoreRound(round, guess, guessedYear, hints = state.hints) {
   const distanceKm = haversineDistance(guess.lat, guess.lng, Number(round.lat), Number(round.lng));
-  const yearError = Math.abs(guessedYear - Number(round.year));
-  const locationScore = Math.max(0, Math.round(MAX_LOCATION_SCORE * Math.exp(-distanceKm / 1500)));
-  const timeScore = Math.max(0, Math.round(MAX_TIME_SCORE * Math.exp(-yearError / 30)));
-  const roundScore = locationScore + timeScore;
+  const yearError = timeError(round, guessedYear);
+  const locationScore = Math.round(MAX_LOCATION_SCORE * Math.exp(-distanceKm / 1500));
+  const timeScore = Math.round(MAX_TIME_SCORE * Math.exp(-yearError / 30));
+  const hintPenalty = Math.min(locationScore + timeScore, hints.size * HINT_COST);
+  const roundScore = locationScore + timeScore - hintPenalty;
 
   return {
     roundNumber: state.currentRoundIndex + 1,
@@ -1968,6 +2137,8 @@ function scoreRound(round, guess, guessedYear) {
     guessedYear,
     distanceKm,
     yearError,
+    hintCount: hints.size,
+    hintPenalty,
     locationScore,
     timeScore,
     roundScore,
@@ -1979,19 +2150,24 @@ function scoreRound(round, guess, guessedYear) {
 
 function revealRound(result) {
   state.isRevealed = true;
+  $(".detective-panel").classList.add("has-answer");
+  $("#replaceRound").hidden = true;
+  $("#refreshRound").hidden = true;
   setGuessMode("where");
   $("#submitGuess").hidden = true;
+  $("#mapStatus").innerHTML = '<span class="guess-key">Your pin</span><span class="answer-key">Actual location</span>';
   $("#nextRound").hidden = false;
-  $("#nextRound").textContent = state.currentRoundIndex >= state.rounds.length - 1 ? "End" : "Next Case";
+  $("#nextRound").textContent = state.currentRoundIndex >= state.rounds.length - 1 ? "See results →" : "Next case →";
   $("#roundTitle").textContent = result.title;
   $("#imageCaption").textContent = getRoundImageCaption();
   $("#scorePreview").textContent = `${formatNumber(getTotalScore())} / ${formatNumber(state.rounds.length * MAX_ROUND_SCORE)}`;
   renderRoundProgress();
 
   if (state.map) {
+    state.map.invalidateSize({ pan: false });
     const correctLatLng = [result.actualLat, result.actualLng];
     if (state.guessMarker) {
-      state.guessMarker.setIcon(createMapPinIcon("guess")).bindPopup("Your guess");
+      state.guessMarker.setLatLng([result.guessedLat, result.guessedLng]).bindPopup("Your guess");
     }
     state.correctMarker = L.marker(correctLatLng, {
       icon: createMapPinIcon("answer"),
@@ -2005,47 +2181,40 @@ function revealRound(result) {
     ).addTo(state.map);
 
     state.map.fitBounds(state.answerLine.getBounds(), {
-      padding: [54, 54],
+      animate: false,
+      padding: [30, 30],
       maxZoom: getRevealMaxZoom(result.distanceKm),
     });
   }
 
-  $("#revealPanel").innerHTML = `
-    <p class="kicker">The Record</p>
-    <h3>${escapeHtml(result.locationName)} - ${escapeHtml(result.yearRange || String(result.actualYear))}</h3>
-    <p class="answer-line">
-      Your location error was <strong>${formatDistance(result.distanceKm)}</strong>.
-      Your time error was <strong>${formatNumber(result.yearError)} years</strong>.
-    </p>
-    <div class="score-grid">
-      <div class="score-tile">
-        <span>Location score</span>
-        <strong>${formatNumber(result.locationScore)} / ${formatNumber(MAX_LOCATION_SCORE)}</strong>
-      </div>
-      <div class="score-tile">
-        <span>Time score</span>
-        <strong>${formatNumber(result.timeScore)} / ${formatNumber(MAX_TIME_SCORE)}</strong>
-      </div>
-      <div class="score-tile">
-        <span>Round score</span>
-        <strong>${formatNumber(result.roundScore)} / ${formatNumber(MAX_ROUND_SCORE)}</strong>
-      </div>
+  const timeVerdict = result.yearError === 0
+    ? (result.guessedYear === result.actualYear ? "Exact year" : "Within range")
+    : `${formatNumber(result.yearError)} year${result.yearError === 1 ? "" : "s"} ${result.guessedYear < result.actualYear ? "early" : "late"}`;
+  const panel = $("#revealPanel");
+  panel.innerHTML = `
+    <div class="case-total">
+      <span>Case score</span>
+      <strong>${formatNumber(result.roundScore)} <small>/ 5,000</small></strong>
     </div>
-    <div class="historical-record">
-      <h4>Historical Record</h4>
-      <p>${escapeHtml(result.explanation || "This entry is awaiting a fuller historical note after source verification.")}</p>
+    <h3>${escapeHtml(result.locationName)}</h3>
+    <p class="case-date">${escapeHtml(result.yearRange || String(result.actualYear))}</p>
+    <div class="case-marks">
+      <div><span>Place · ${formatDistance(result.distanceKm)} away</span><strong>${formatNumber(result.locationScore)}</strong></div>
+      <div><span>${result.guessedYear} · ${timeVerdict}</span><strong>${formatNumber(result.timeScore)}</strong></div>
+      ${result.hintCount ? `<div><span>${result.hintCount} clue${result.hintCount === 1 ? "" : "s"} used</span><strong>−${formatNumber(result.hintPenalty)}</strong></div>` : ""}
     </div>
-    <p class="source-line">Source: ${escapeHtml(result.source || "Not provided")} | Rights: ${escapeHtml(result.rights || "Not provided")}</p>
-    <div class="reveal-record-action">
-      <button class="secondary-button" type="button" data-record-id="${escapeAttribute(result.imageId)}">
-        Open Full Record <span aria-hidden="true">&rarr;</span>
-      </button>
-    </div>
+    ${result.explanation ? `<p class="case-story">${escapeHtml(result.explanation)}</p>` : ""}
+    <button class="case-source" type="button" data-record-id="${escapeAttribute(result.imageId)}">Full record &amp; sources →</button>
   `;
-  $("#revealPanel").hidden = false;
+  panel.hidden = false;
+  panel.focus({ preventScroll: true });
+  if (window.matchMedia("(max-width: 900px)").matches) {
+    $(".detective-panel").scrollIntoView({ block: "start" });
+  }
 }
 
 function advanceRound() {
+  if (!state.isRevealed || state.currentRoundIndex >= state.rounds.length) return;
   state.currentRoundIndex += 1;
   if (state.currentRoundIndex >= state.rounds.length) {
     showResults();
@@ -2053,6 +2222,7 @@ function advanceRound() {
   }
 
   loadRound();
+  window.scrollTo({ top: 0, behavior: "auto" });
 }
 
 function showResults() {
@@ -2069,12 +2239,16 @@ function showResults() {
     ? getPlayerRecordSummary()
     : savePlayerResult(totalScore, maxScore, rating);
   state.resultRecorded = true;
-  $("#resultRecordNote").textContent = `${state.activeChallenge?.label || "Chronoscope Game"} recorded on this device. Current daily streak: ${recordSummary.streak}.`;
+  const clueCount = state.results.reduce((sum, result) => sum + result.hintCount, 0);
+  const clueLabel = clueCount ? `${clueCount} clue${clueCount === 1 ? "" : "s"} used` : "No clues used";
+  const recordLabel = recordSummary.unsaved ? "Couldn’t save on this device" : `Daily streak · ${recordSummary.streak} day${recordSummary.streak === 1 ? "" : "s"}`;
+  $("#resultRecordNote").textContent = `${state.activeChallenge.label} · ${clueLabel} · ${recordLabel}`;
 
   const shareText = [
-    `chronoscope.world · ${getShareDateLabel()}`,
+    `Chronoscope · ${state.activeChallenge.label}`,
     `${formatNumber(totalScore)} / ${formatNumber(maxScore)} · ${scorePercent}%`,
-    renderShareScoreGrid(state.results),
+    `${renderShareScoreGrid(state.results)}  ${clueLabel}`,
+    state.activeChallenge.shareUrl,
   ].join("\n");
 
   $("#shareText").value = shareText;
@@ -2131,7 +2305,7 @@ function renderResultsMap() {
   }
   state.resultsMapRounds.clear();
   state.resultsMap = L.map(container, {
-    minZoom: 2,
+    minZoom: 0,
     worldCopyJump: true,
     scrollWheelZoom: false,
   }).setView([22, 12], 2);
@@ -2284,20 +2458,7 @@ async function submitResultFeedback(event) {
   });
 }
 
-function getShareDateLabel() {
-  const context = state.activeChallenge || {};
-  const date = context.type === "daily" && context.date
-    ? new Date(`${context.date}T12:00:00`)
-    : new Date();
-  if (Number.isNaN(date.getTime())) {
-    return getLocalDateKey();
-  }
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  }).format(date).replace(",", "");
-}
+// A spoiler-free summary suitable for a shared challenge.
 
 function renderShareScoreGrid(results) {
   return results.map((result) => {
@@ -2327,7 +2488,7 @@ function renderRoundTable(results) {
           <td>${formatNumber(result.yearError)} years</td>
           <td>${formatNumber(result.locationScore)}</td>
           <td>${formatNumber(result.timeScore)}</td>
-          <td><strong>${formatNumber(result.roundScore)}</strong></td>
+          <td>${result.hintCount ? `<small>Clues −${result.hintPenalty}</small> ` : ""}<strong>${formatNumber(result.roundScore)}</strong></td>
         </tr>
       `
     )
@@ -2700,11 +2861,25 @@ function bindCopyButtons() {
     });
   }
 
+  $("#copyChallenge")?.addEventListener("click", async () => {
+    try {
+      await copyText(state.activeChallenge.shareUrl);
+      $("#copyResultStatus").textContent = "Link copied. Friends will play the same cases.";
+    } catch {
+      $("#copyResultStatus").textContent = "Select the link above to copy it.";
+    }
+  });
+
   const copyResult = $("#copyResult");
   if (copyResult) {
     copyResult.addEventListener("click", async () => {
-      await copyText($("#shareText").value);
-      $("#copyResultStatus").textContent = "Result copied.";
+      try {
+        await copyText($("#shareText").value);
+        $("#copyResultStatus").textContent = "Result copied.";
+      } catch {
+        $("#shareText").select();
+        $("#copyResultStatus").textContent = "Copy the selected result to share it.";
+      }
     });
   }
 }
@@ -4853,39 +5028,16 @@ function seededShuffle(items, seedKey) {
   return items;
 }
 
-function selectDailyRoundPool(images, roundCount, settings) {
-  if (settings.randomizeRounds === false) {
-    return [...images];
-  }
-
-  const seedKey = getDailySeedKey();
-  const supabaseImages = images.filter((image) => image.dataOrigin === "supabase");
-  const fallbackImages = images.filter((image) => image.dataOrigin !== "supabase");
-
-  if (supabaseImages.length === 0) {
-    return seededShuffle([...images], seedKey);
-  }
-
-  const publishedTodayPool = sortByNewestPublication(supabaseImages).slice(0, roundCount);
-  const remainingSlots = Math.max(0, roundCount - publishedTodayPool.length);
-  const fillerPool = seededShuffle([...fallbackImages], `${seedKey}:fallback`).slice(0, remainingSlots);
-
-  return [...publishedTodayPool, ...fillerPool];
-}
-
-function sortByNewestPublication(images) {
-  return [...images].sort((a, b) => {
-    const bTime = Date.parse(b.createdAt || b.approvedAt || "") || 0;
-    const aTime = Date.parse(a.createdAt || a.approvedAt || "") || 0;
-    if (bTime !== aTime) {
-      return bTime - aTime;
-    }
-    return String(a.title).localeCompare(String(b.title));
-  });
-}
-
-function getDailySeedKey() {
-  return getLocalDateKey();
+function selectDailyRoundPool(images, roundCount, settings, date = getLocalDateKey()) {
+  const count = Math.min(images.length, roundCount);
+  if (!count || settings.randomizeRounds === false) return images.slice(0, count);
+  // Sort by ID (not response order), then walk a common shuffled deck in daily
+  // blocks. Every record is dealt before a repeat, including across the wrap.
+  const ordered = [...images].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const deck = seededShuffle(ordered, "chronoscope-daily-v1");
+  const day = Date.parse(`${date}T00:00:00Z`) / 86400000;
+  const start = ((day * count) % deck.length + deck.length) % deck.length;
+  return Array.from({ length: count }, (_, index) => deck[(start + index) % deck.length]);
 }
 
 function getLocalDateKey(date = new Date()) {
@@ -4964,9 +5116,9 @@ function formatYearLabel(year) {
     return "Unknown";
   }
   if (numericYear < 0) {
-    return `${formatNumber(Math.abs(numericYear))} BCE`;
+    return `${Math.abs(numericYear)} BCE`;
   }
-  return `${formatNumber(numericYear)} CE`;
+  return `${numericYear} CE`;
 }
 
 function formatDistance(value) {
@@ -5098,8 +5250,12 @@ function cssEscape(value) {
 
 async function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(text);
-    return;
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Some embedded browsers only allow the selection-based fallback.
+    }
   }
 
   const textarea = document.createElement("textarea");
@@ -5109,6 +5265,9 @@ async function copyText(text) {
   textarea.style.left = "-9999px";
   document.body.appendChild(textarea);
   textarea.select();
-  document.execCommand("copy");
-  document.body.removeChild(textarea);
+  try {
+    if (!document.execCommand("copy")) throw new Error("Copy unavailable");
+  } finally {
+    textarea.remove();
+  }
 }

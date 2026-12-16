@@ -5670,3 +5670,197 @@ body[data-page="admin"] .section-heading h1 {
     grid-template-columns: 1fr;
   }
 }
+
+/* Daily edition and themed sets */
+#home .chronoscope-hero {
+  padding-block: clamp(2rem, 5svh, 4rem) 4rem;
+}
+#home .hero-shade {
+  background: linear-gradient(100deg, rgba(9,8,7,.91) 0%, rgba(12,10,8,.8) 38%, rgba(12,10,8,.32) 100%);
+}
+#home .hero-content { max-width: 100%; }
+#home .hero-kicker, #home .theme-picker .kicker, #editionName { color: #d3b47e; }
+#home .lead, #home .hero-question { color: #e0d9cd; }
+#home .hero-actions { margin-top: 1.3rem; gap: .75rem; }
+#home .hero-actions button { min-height: 48px; }
+#home .hero-actions .text-button { margin-left: .55rem; color: #e4d8c4; }
+#dailyStatus, #dataStatus {
+  margin: .7rem 0 0;
+  color: #c8bfb0;
+  font-size: .86rem;
+  line-height: 1.45;
+}
+#dataStatus:empty { display: none; }
+.theme-picker {
+  max-width: 38rem;
+  margin-top: 1.35rem;
+  padding-top: 1rem;
+  border-top: 1px solid #b69c704f;
+}
+#themeChoices { display: flex; flex-wrap: wrap; gap: .25rem 1.15rem; }
+#themeChoices button {
+  padding: .4rem 0;
+  border: 0;
+  border-bottom: 1px solid #ac93636b;
+  color: #eee3d0;
+  background: none;
+  font: 500 1.08rem "Source Serif 4", Georgia, serif;
+}
+#themeChoices button:hover { color: #f5c573; border-color: currentColor; }
+#archive .record-catalogue { margin-top: 2rem; }
+
+/* The examination room */
+#game .detective-panel { gap: .68rem; padding: clamp(.8rem, 1.45vw, 1.25rem); }
+#game .case-identity { min-width: 0; }
+#game .round-bar h2, #editionName { max-width: 40vw; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#game .image-panel figcaption {
+  display: flex;
+  gap: .6rem;
+  align-items: baseline;
+  color: #b2ab9f;
+  font: 400 .8rem/1.45 "IBM Plex Sans", system-ui, sans-serif;
+  text-transform: none;
+  letter-spacing: normal;
+}
+#imageCaption { flex: 1; }
+#game figcaption button {
+  padding: .2rem 0;
+  border: 0;
+  border-bottom: 1px solid;
+  color: #d7c39e;
+  background: transparent;
+  font-size: .8rem;
+}
+.hint-actions, .year-tools { display: grid; gap: .45rem; }
+.hint-actions { grid-template-columns: 1fr 1fr; }
+.year-tools { grid-template-columns: 1fr 1fr 2.2fr 1fr 1fr; }
+.hint-actions button, .year-tools button {
+  min-height: 36px;
+  padding: .28rem;
+  border-radius: 3px;
+  border: 1px solid #534b3e;
+  color: #ebe1d2;
+  background: #24221e;
+  font: 500 .82rem "IBM Plex Sans", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.hint-actions span { margin-left: .25rem; color: #dfbf87; font-size: .75rem; }
+.hint-actions button:enabled:hover, .year-tools button:hover { background: #353027; border-color: #ac9060; }
+#clueText p {
+  margin: .5rem 0 0;
+  padding-left: .65rem;
+  border-left: 2px solid #b8995d;
+  color: #ebe1d2;
+  font-size: .9rem;
+  line-height: 1.42;
+}
+#game .map-status { min-height: 0; color: #d1cabd; font-size: .74rem; padding-bottom: .42rem; }
+#game .map-status::before { color: #d0ad72; }
+#guessMap { min-height: 205px; height: clamp(205px, calc(100svh - 493px), 50svh); }
+#guessMap .leaflet-tile-pane, #resultsMap .leaflet-tile-pane, #recordMap .leaflet-tile-pane {
+  filter: saturate(.65) sepia(.13) brightness(.94);
+}
+#game .time-panel { min-height: 0; border: 0; padding: 0; }
+#game .time-panel-head { align-items: center; flex-direction: row; margin-bottom: .5rem; }
+#game .time-panel-head .kicker, #game .time-panel-head label { color: #c8b899; }
+#game .time-panel-head strong { font-size: 1.65rem; line-height: 1.1; }
+#game .time-panel-head label { width: 7rem; gap: .2rem; }
+#game .time-panel-head input { width: 100%; font-size: 1rem; }
+#game .time-timeline { height: 64px; margin: 0; touch-action: none; }
+#game .time-timeline .time-track { top: 19px; }
+#game .time-timeline .time-century-marks { top: 13px; }
+#game .time-timeline .time-marker { top: 6px; }
+#game .time-scale-labels { bottom: 0; color: #c1b8a7; font-size: .69rem; }
+#game .action-strip { grid-template-columns: 1fr; margin: 0; }
+#game .action-strip .primary-button { min-height: 47px; width: 100%; }
+#game .has-answer :is(.case-hints, .time-panel, .guess-mode-tabs) { display: none; }
+#game .has-answer #guessMap { height: clamp(145px, 26svh, 300px); min-height: 145px; }
+#game .reveal-panel { margin: 0; padding: .95rem 1.1rem; outline: 0; }
+.case-total, .case-marks > div {
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  align-items: baseline;
+}
+.case-total {
+  color: #74261e;
+  font: 600 .74rem "IBM Plex Mono", monospace;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+#game .case-total strong { color: #842e24; font-size: 1.25rem; letter-spacing: 0; }
+.case-total small { font-size: .8rem; font-weight: 500; }
+#game .reveal-panel h3 { margin: .45rem 0 .15rem; font-size: clamp(1.15rem, 1.55vw, 1.5rem); line-height: 1.15; }
+.case-date { margin: 0; color: #75352d; font-weight: 600; font-size: 1rem; }
+.case-marks {
+  margin: .6rem 0;
+  padding: .45rem 0;
+  border-block: 1px solid #c0b29f;
+  color: #4b4137;
+  font-size: .88rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+#game .case-story {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  margin: 0 0 .48rem;
+  font: 400 1rem/1.4 "Source Serif 4", Georgia, serif;
+  color: #362c26;
+}
+.case-source {
+  background: none;
+  border: none;
+  border-bottom: 1px solid #a87b66;
+  color: #76281c;
+  padding: .18rem 0;
+  font-size: .86rem;
+  font-weight: 600;
+}
+.results-play { justify-content: center; margin-top: 1rem; }
+#game button:focus-visible, #home button:focus-visible { outline: 2px solid #ecc67d; outline-offset: 3px; }
+@media (min-width: 901px) {
+  #game .image-panel { position: sticky; top: 0; align-self: start; }
+}
+@media (max-width: 900px) {
+  #game .game-layout { grid-template-columns: minmax(0, 1fr); }
+  #game .guess-mode-tabs { display: none; }
+  #game .detective-panel .time-panel, #game .detective-panel .where-panel { display: block; }
+  #game .detective-panel.has-answer .time-panel { display: none; }
+  #game .image-stage { min-height: 0; height: clamp(200px, 38svh, 460px); }
+  #game .image-stage img { max-height: 100%; max-width: 100%; height: 100%; width: 100%; }
+  #game .image-panel figcaption { min-height: 0; padding-top: .25rem; }
+  #game #guessMap { height: clamp(215px, 35svh, 345px); }
+  #game .round-bar h2, #editionName { max-width: 50vw; }
+  #game .round-progress { max-width: 20vw; }
+  #game .hint-actions button, #game .year-tools button { min-height: 42px; }
+  #game .detective-panel { scroll-margin-top: .35rem; }
+}
+@media (max-width: 700px) {
+  #home .hero-content { margin-left: 0; }
+  #home .hero-shade { background: rgba(10, 9, 8, .73); }
+  #home .chronoscope-hero { padding: 2rem 1.15rem 3.75rem; }
+  #home .chronoscope-hero h1 { font-size: clamp(2.2rem, 13vw, 4.5rem); }
+  #home .hero-question { max-width: 100%; font-size: 1.25rem; margin-bottom: .8rem; }
+  #home .hero-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+  #home .hero-actions button { min-width: 0; margin: 0; font-size: .88rem; padding-inline: .3rem; }
+  #home .hero-actions .primary-button { grid-column: 1 / -1; padding-inline: 1rem; }
+  #themeChoices { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem .8rem; }
+  #themeChoices button { min-height: 40px; text-align: left; font-size: 1rem; }
+  #game .image-panel figcaption { font-size: .75rem; flex-wrap: wrap; }
+}
+
+#game .has-answer .map-status { display: flex; gap: 1.15rem; align-items: center; }
+#game .has-answer .map-status::before { content: none; }
+#game .map-status span::before {
+  content: "";
+  display: inline-block;
+  width: .64rem;
+  height: .64rem;
+  margin-right: .35rem;
+  border-radius: 50%;
+  background: #b49456;
+}
+#game .map-status .answer-key::before { background: var(--archive-red-soft); }
