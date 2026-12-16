@@ -21,7 +21,9 @@ chronoscope/
   admin.html
   style.css
   script.js
+  editions.js
   data/
+    atlas.geojson
     images.json
     site_settings.json
     pending_submissions.json
@@ -32,6 +34,7 @@ chronoscope/
       001_chronoscope_schema.sql
       006_archive_visibility_and_feedback.sql
   tools/
+    check-game.mjs
     generate-curator-candidates.mjs
   research/
     pilot-candidates-2026-08-23.json
@@ -131,19 +134,17 @@ These controls save to Supabase `public.site_settings`, so changes appear for ev
 
 This does not upload binary files yet. For private/local image files, add them to the deployed `assets/` folder first or use Supabase Storage in a later version.
 
-## Map Labels
+## Playing Chronoscope
 
-Game, submission, and archive-record maps use Esri World Street Map by default so
-major place names are readable in English. The Leaflet layer control also retains
-standard OpenStreetMap as **Local names (OpenStreetMap)**. Both layers remain
-properly attributed in the map.
+On dates without a curated challenge the daily edition normally deals three cases. An unchanged pool with randomisation enabled cycles through the full deck before a case repeats. The archive also offers the last seven editions and older curator challenges. The daily streak uses the player's local calendar and counts each day once.
+
+Practice uses the configured round count and gives priority to unseen cases. It remembers case IDs from completed games on the device. Four five-case themes and the individual place clues live in `editions.js`. A featured collection appears only while all five images remain approved and playable. New images get a geographic clue until an individual clue is added.
+
+The map layer menu offers detailed street tiles and an English atlas. The atlas also opens automatically if all the street tiles for a view fail. The expand button gives the map the full screen. Press Escape or use the return button to restore the image.
 
 ## Share Results
 
-Copied results contain only the site, relevant date, total score and percentage,
-plus one coloured square per round. Green represents 80% or better, blue 60–79%,
-yellow 40–59%, and red below 40%. Dated challenges use their challenge date;
-practice and collection games use the completion date.
+A copied score includes the challenge, points, percentage, clues used, one coloured square per case and a replay link. Green represents 80% or better, blue 60–79%, yellow 40–59%, and red below 40%. The link alone lets friends try the cases without seeing the score. Practice links represent the ordered case IDs. If a missing image is replaced, that session becomes practice and gets its own link.
 
 ## Dated Challenges And Archive
 
@@ -231,7 +232,7 @@ To verify publication:
 4. Confirm required fields are filled: `title`, `image_url`, `location_name`, `lat`, `lng`, and `year`.
 5. Refresh the public site after deploying the latest `script.js`.
 
-Chronoscope prioritizes the newest approved Supabase cases in the daily game. If there are fewer approved Supabase cases than the configured round count, it fills the remaining slots from `data/images.json`.
+Newly approved images can appear immediately in practice. Automatic daily editions normally include only cases already published at 00:00 UTC on the edition date. Publication, withdrawal and curator changes can change the pool. Use a saved dated challenge to fix an exact sequence.
 
 ## Public Submission Flow
 
@@ -399,11 +400,13 @@ Location uses the Haversine formula:
 locationScore = Math.max(0, Math.round(2500 * Math.exp(-distanceKm / 1500)));
 ```
 
-Time uses absolute year error:
+Time error is the distance in years from the recorded year. For a stated interval such as 1840–1845 that contains the recorded year, every year inside the interval receives full credit. Outside it the error is measured from the nearer endpoint.
 
 ```js
 timeScore = Math.max(0, Math.round(2500 * Math.exp(-yearError / 30)));
 ```
+
+Each optional clue costs 250 points. The deduction applies once per clue, and the minimum case score is zero.
 
 ## Design Notes
 

@@ -29,7 +29,7 @@ const document = {
   createElement: element, addEventListener() {},
 };
 const requestAnimationFrame = (fn) => fn();
-const window = { history: { replaceState() {} }, location: { pathname: "/" }, requestAnimationFrame, setTimeout() {}, scrollTo() {}, matchMedia: () => ({ matches: false }) };
+const window = { history: { replaceState(_state, _title, url) { this.url = url; } }, location: { pathname: "/" }, requestAnimationFrame, setTimeout() {}, scrollTo() {}, matchMedia: () => ({ matches: false }) };
 const localStorage = { getItem: (key) => storage.get(key), setItem: (key, val) => storage.set(key, val) };
 const api = runInNewContext([read("editions.js"), read("script.js"), `
   ({ state, PLACE_CLUES, FEATURED_SETS, normalizeSupabaseImageRow, selectDailyRoundPool,
@@ -139,5 +139,6 @@ api.replaceUnavailableImage();
 assert.notEqual(first, api.getCurrentRound());
 assert.equal(state.activeChallenge.type, "practice");
 assert.equal(api.readPlayerRecord().sessions.length, 2);
+assert.equal(window.history.url, "/" + new URL(state.activeChallenge.shareUrl).search);
 console.log("Passed rotation over 370 dates, curated games, scoring, timeline, clues, sharing, image failure, records and complete daily + practice games.");
 console.log(images.length, "cases tested,", images.filter((r) => api.PLACE_CLUES[r.id]).length, "authored place clues.");

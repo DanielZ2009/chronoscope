@@ -2072,6 +2072,7 @@ function replaceUnavailableImage() {
     type: "practice", key: `practice:${Date.now()}`, label: "Practice · replacement case",
     shareUrl: practiceLink(state.rounds),
   };
+  window.history.replaceState({}, "", window.location.pathname + new URL(state.activeChallenge.shareUrl).search);
   loadRound();
 }
 
