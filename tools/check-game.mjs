@@ -41,6 +41,45 @@ const api = runInNewContext([read("editions.js"), read("script.js"), `
   document, window, localStorage, setTimeout() {}, requestAnimationFrame, URL, console,
 });
 const { state, selectDailyRoundPool, getLocalDateKey, dailyRounds, scoreRound } = api;
+// Every map must use exactly one OpenStreetMap layer, even after a tile failure.
+{
+  const events = {};
+  let retry, redraw = 0, layerCount = 0;
+  const layer = {
+    on(event, fn) { events[event] = fn; },
+    addTo() { layerCount++; },
+    redraw() { redraw++; },
+  };
+  const L = {
+    DomEvent: { disableClickPropagation() {} },
+    tileLayer(url, options) {
+      assert.equal(url, "https://tile.openstreetmap.org/{z}/{x}/{y}.png");
+      assert.match(options.attribution, /OpenStreetMap/);
+      return layer;
+    },
+  };
+  const mapDocument = {
+    addEventListener() {},
+    createElement: () => ({ addEventListener(event, fn) { this[event] = fn; } }),
+  };
+  const map = {
+    getContainer: () => ({ append(button) { retry = button; } }),
+    on(event, fn) { events[event] = fn; },
+  };
+  runInNewContext(read("script.js") + "\naddOpenStreetMap(map);", { document: mapDocument, L, map });
+  assert.equal(retry.hidden, true);
+  events.loading();
+  events.tileerror();
+  events.load();
+  assert.equal(retry.hidden, false);
+  retry.click();
+  assert.equal(redraw, 1);
+  events.loading();
+  events.tileload();
+  events.load();
+  assert.equal(retry.hidden, true);
+  assert.equal(layerCount, 1);
+}
 const today = getLocalDateKey();
 const synthetic = Object.keys(api.PLACE_CLUES).map((id) => ({
   id, title: "A <record>", lat: 42, lng: 30, year: 1900, year_range: "1890–1910",

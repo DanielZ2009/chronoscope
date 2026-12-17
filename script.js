@@ -88,8 +88,6 @@ const EMPTY_IMAGE_PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 3'%3E%3Crect width='4' height='3' fill='%23e7d6b8'/%3E%3C/svg%3E";
 const DEFAULT_HERO_BACKGROUND = "assets/chronoscope-archive-room.jpg";
 const LOCAL_MAP_TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-let atlasData;
-
 const LOCAL_MAP_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 const DEFAULT_HOME_IMAGES = [
@@ -892,7 +890,7 @@ function initRecordMap(record) {
       worldCopyJump: true,
       scrollWheelZoom: false,
     });
-    addChronoscopeBaseLayers(state.recordMap);
+    addOpenStreetMap(state.recordMap);
   }
   if (state.recordMarker) {
     state.recordMarker.setLatLng(point);
@@ -1820,95 +1818,38 @@ function initMap() {
     worldCopyJump: true,
   }).setView([22, 12], 2);
 
-  addChronoscopeBaseLayers(state.map);
+  addOpenStreetMap(state.map);
 
   state.map.on("click", handleMapClick);
 }
 
-// The small overview map is served alongside the game. It also provides a
-// playable map when the player's network cannot reach the street tile server.
-function addChronoscopeBaseLayers(map) {
+function addOpenStreetMap(map) {
   const streets = L.tileLayer(LOCAL_MAP_TILE_URL, {
     maxZoom: 19,
     attribution: LOCAL_MAP_ATTRIBUTION,
   });
-  const atlas = L.layerGroup([], {
-    attribution: '<a href="https://www.naturalearthdata.com/">Natural Earth</a>',
-  });
-  const container = map.getContainer();
-  const labels = L.layerGroup();
-  let countries;
-  const labelAtlas = () => {
-    if (!countries || !map.hasLayer(atlas)) return;
-    labels.clearLayers();
-    const occupied = [];
-    const bounds = map.getBounds();
-    for (const { properties: { point, name } } of countries) {
-      if (!bounds.contains(point)) continue;
-      const { x, y } = map.latLngToContainerPoint(point);
-      const half = 4 + name.length * 3.2;
-      if (occupied.some((box) => Math.abs(box.y - y) < 18 && Math.abs(box.x - x) < half + box.half)) continue;
-      occupied.push({ x, y, half });
-      L.marker(point, {
-        interactive: false, keyboard: false,
-        icon: L.divIcon({
-          className: "atlas-label", html: escapeHtml(name),
-          iconSize: [half * 2, 16], iconAnchor: [half, 8],
-        }),
-      }).addTo(labels);
-    }
-  };
-  atlas.on("add", async () => {
-    container.classList.add("atlas-visible");
-    if (countries) {
-      labelAtlas();
-      return;
-    }
-    try {
-      atlasData ??= fetch("data/atlas.geojson").then((response) => {
-        if (!response.ok) throw new Error("Atlas unavailable");
-        return response.json();
-      });
-      const data = await atlasData;
-      if (countries || !map.hasLayer(atlas)) return;
-      countries = [...data.features].sort((a, b) => a.properties.rank - b.properties.rank);
-      L.geoJSON(data, {
-        interactive: false,
-        style: { color: "#988568", fillColor: "#ecdfc3", fillOpacity: 1, weight: 0.8 },
-      }).addTo(atlas);
-      labels.addTo(atlas);
-      labelAtlas();
-    } catch {
-      atlasData = null;
-      if (map.hasLayer(atlas)) {
-        map.removeLayer(atlas);
-        streets.addTo(map);
-      }
-    }
-  });
-  atlas.on("remove", () => container.classList.remove("atlas-visible"));
-  map.on("moveend", labelAtlas);
 
-  // Try the local atlas once, only if all tiles in a view failed.
-  let loaded = 0;
-  let errors = 0;
-  let failedOver = false;
-  streets.on("loading", () => { loaded = errors = 0; });
-  streets.on("tileload", () => { loaded += 1; });
-  streets.on("tileerror", () => { errors += 1; });
-  streets.on("load", () => {
-    if (loaded || !errors || failedOver || !map.hasLayer(streets)) return;
-    failedOver = true;
-    map.removeLayer(streets);
-    atlas.addTo(map);
+  // Let the player retry a failed view without losing their pin or date.
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "map-retry";
+  retry.textContent = "Map unavailable · Retry";
+  retry.hidden = true;
+  L.DomEvent.disableClickPropagation(retry);
+  retry.addEventListener("click", () => streets.redraw());
+  map.getContainer().append(retry);
+
+  let failed = false;
+  let loaded = false;
+  streets.on("loading", () => {
+    retry.hidden = true;
+    failed = loaded = false;
   });
+  streets.on("tileload", () => { loaded = true; });
+  streets.on("tileerror", () => { failed = true; });
+  streets.on("load", () => { retry.hidden = !failed || loaded; });
+  map.on("unload", () => retry.remove());
   streets.addTo(map);
-  const control = L.control.layers({
-    "Street map · local names": streets,
-    "World atlas · English": atlas,
-  }, null, { position: "topright", collapsed: true }).addTo(map);
-  control.getContainer().setAttribute("aria-label", "Choose a map");
-  control.getContainer().querySelector(".leaflet-control-layers-toggle")?.setAttribute("title", "Choose a map");
 }
 
 function createMapPinIcon(type) {
@@ -2381,7 +2322,7 @@ function renderResultsMap() {
     worldCopyJump: true,
     scrollWheelZoom: false,
   }).setView([22, 12], 2);
-  addChronoscopeBaseLayers(state.resultsMap);
+  addOpenStreetMap(state.resultsMap);
 
   const allPoints = [];
   state.results.forEach((result) => {
@@ -2756,7 +2697,7 @@ function initSubmissionMap() {
     worldCopyJump: true,
   }).setView([22, 12], 2);
 
-  addChronoscopeBaseLayers(state.submissionMap);
+  addOpenStreetMap(state.submissionMap);
 
   state.submissionMap.on("click", (event) => {
     state.pendingSubmissionLatLng = {

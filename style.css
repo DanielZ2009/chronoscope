@@ -5866,15 +5866,19 @@ body[data-page="admin"] .section-heading h1 {
 }
 #game .map-status .answer-key::before { background: var(--archive-red-soft); }
 
-/* Map tools and the locally served fallback atlas. */
-.leaflet-container.atlas-visible { background: #a6c8cc !important; }
-.atlas-label {
-  color: #322a23;
-  text-shadow: 0 0 3px #fff, 1px 1px 1px #fff, -1px -1px 1px #fff;
-  font: 600 11px/16px "IBM Plex Sans", system-ui, sans-serif;
+/* Map tools */
+.map-retry {
+  position: absolute;
+  z-index: 800;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: .7rem .95rem;
+  background: var(--night);
+  color: var(--bone-bright);
+  border: 1px solid #b89b67;
+  border-radius: 3px;
   white-space: nowrap;
-  text-align: center;
-  pointer-events: none;
 }
 #game .map-toolbar {
   display: flex;

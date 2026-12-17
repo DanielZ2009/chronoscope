@@ -23,7 +23,6 @@ chronoscope/
   script.js
   editions.js
   data/
-    atlas.geojson
     images.json
     site_settings.json
     pending_submissions.json
@@ -140,7 +139,7 @@ On dates without a curated challenge the daily edition normally deals three case
 
 Practice uses the configured round count and gives priority to unseen cases. It remembers case IDs from completed games on the device. Four five-case themes and the individual place clues live in `editions.js`. A featured collection appears only while all five images remain approved and playable. New images get a geographic clue until an individual clue is added.
 
-The map layer menu offers detailed street tiles and an English atlas. The atlas also opens automatically if all the street tiles for a view fail. The expand button gives the map the full screen. Press Escape or use the return button to restore the image.
+All maps use [OpenStreetMap](https://www.openstreetmap.org/copyright). If the tiles fail to load, use Retry to reload the view without losing your pin or year. The expand button gives the map the full screen. Press Escape or use the return button to restore the image.
 
 ## Share Results
 
@@ -412,8 +411,6 @@ Each optional clue costs 250 points. The deduction applies once per clue, and th
 
 Chronoscope is meant to feel like historical detective work rather than a school quiz. Strong entries reward visual reasoning: architecture, clothing, roads, signs, terrain, technology, material culture, and the quiet details of daily life.
 
-### Game checks and map data
+### Game checks
 
 Run `node tools/check-game.mjs` to exercise the daily rotation, practice, shared challenges, scoring and saved results. No account or packages are needed.
-
-The detailed base map uses [OpenStreetMap](https://www.openstreetmap.org/copyright). The English overview in `data/atlas.geojson` is a small local fallback derived from the [Natural Earth 1:110m country boundaries](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_110m_admin_0_countries.geojson). Coordinates are rounded to three decimals. Each feature retains the English name, label point and label rank. These are modern reference boundaries.
