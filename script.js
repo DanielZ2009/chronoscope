@@ -252,6 +252,7 @@ async function initMainPage() {
   await Promise.all([loadSiteSettings(), loadPublicQuestionSets(), loadPublicDailyChallenges()]);
   await loadImageData();
   addFeaturedSets();
+  addWeeklyEditions();
   renderPlayOptions();
   applyHomeGallery();
   renderPublicArchive();
@@ -434,7 +435,7 @@ async function fetchImageData() {
 
     try {
       const jsonImages = await fetchJsonImageData();
-      state.dataSource = supabaseImages.length >= requiredRows ? "supabase" : "supabase+json";
+      state.dataSource = jsonImages.length ? "supabase+json" : "supabase";
       return mergePublicImageData(supabaseImages, jsonImages);
     } catch (error) {
       console.warn("JSON fallback could not load; using Supabase images only.", error);
@@ -739,6 +740,8 @@ function getArchivePeriod(yearValue) {
 }
 
 function getArchiveMedium(record) {
+  if (record.medium === "photograph") return "Photograph";
+  if (record.medium === "drawing") return "Drawing";
   const tags = record.tags.map((tag) => tag.toLowerCase());
   if (tags.some((tag) => tag === "painting" || tag.includes("painting"))) return "Painting";
   if (
@@ -1202,6 +1205,8 @@ function normalizeImageEntry(entry) {
     lng: Number(entry.lng),
     year,
     yearRange: cleanString(entry.yearRange) || `c. ${year}`,
+    weeklyDate: cleanString(entry.weeklyDate),
+    medium: cleanString(entry.medium),
     clue: cleanString(entry.clue),
     explanation: cleanString(entry.explanation),
     source: [cleanString(entry.source), mirror?.source ? `Image delivery mirror: ${mirror.source}` : ""]
@@ -1436,7 +1441,8 @@ function takeHint(type) {
     const start = Math.floor(round.year / 25) * 25;
     note.textContent = `Date · Look between ${start} and ${Math.min(YEAR_MAX, start + 24)} CE.`;
   } else {
-    const authored = typeof PLACE_CLUES !== "undefined" && PLACE_CLUES[round.id];
+    const authored = round.dataOrigin === "weekly" ? round.clue :
+      typeof PLACE_CLUES !== "undefined" && PLACE_CLUES[round.id];
     const lat = Math.floor(Math.abs(round.lat) / 15) * 15;
     const hemisphere = round.lat < 0 ? "south" : "north";
     const meridian = round.lng < 0 ? "west" : "east";
@@ -1571,6 +1577,26 @@ function addFeaturedSets() {
     if (!getPublicQuestionSet(set.id) && set.imageIds.every((id) => ids.has(id))) {
       state.publicQuestionSets.push({ ...set, isPublic: true, featured: true });
     }
+  }
+}
+
+function addWeeklyEditions() {
+  const groups = new Map();
+  for (const record of state.staticImages) {
+    if (record.dataOrigin !== "weekly" || !/^\d{4}-\d{2}-\d{2}$/.test(record.weeklyDate)) continue;
+    if (!groups.has(record.weeklyDate)) groups.set(record.weeklyDate, []);
+    groups.get(record.weeklyDate).push(record);
+  }
+  for (const date of [...groups.keys()].sort()) {
+    const id = `weekly-${date}`;
+    const entries = groups.get(date);
+    if (getPublicQuestionSet(id) || entries.length !== 10 ||
+        entries.filter((entry) => entry.medium === "photograph").length !== 5) continue;
+    state.publicQuestionSets.unshift({
+      id, title: `Sunday edition · ${formatArchiveDate(date)}`,
+      description: "Five photographs and five works of art.",
+      isPublic: true, imageIds: entries.map((image) => image.id),
+    });
   }
 }
 

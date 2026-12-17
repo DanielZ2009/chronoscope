@@ -7,7 +7,7 @@ The frontend stays static on GitHub Pages. Supabase provides database storage an
 ## What Works
 
 - Public game loads approved cases from Supabase `public.images`.
-- Public game falls back to `data/images.json` if Supabase is unavailable or not configured.
+- The game merges Sunday editions in `data/images.json` with approved Supabase images. The local file can also be used when Supabase is unavailable.
 - Public visitors can submit cases into Supabase `public.submissions`.
 - Visitors cannot read, edit, approve, or delete submissions.
 - Owner logs into `admin.html` with Supabase Auth.
@@ -34,6 +34,8 @@ chronoscope/
       006_archive_visibility_and_feedback.sql
   tools/
     check-game.mjs
+    weekly-edition.mjs
+    check-weekly.mjs
     generate-curator-candidates.mjs
   research/
     pilot-candidates-2026-08-23.json
@@ -205,11 +207,27 @@ links remain in the database. Attribution and reuse notes are recorded in
 
 ## Editorial Standards
 
-The public **Editorial Standards** view explains Chronoscope's method for checking
-place, time, sources, reuse rights, uncertainty, and curator review. It also states
-that community and research-assistant proposals remain private until the curator
-checks and publishes them. Keep this page aligned with the actual review standard as
-older records are refined.
+The public **Editorial Standards** page describes the checks below. Community submissions and proposals from the optional legacy GitHub workflow stay in the private review queue. The Sunday editions have separate authorisation for automatic publication.
+
+## Sunday editions
+
+The scheduled research task prepares ten new cases each Sunday in Beijing time. Each batch contains exactly five photographs and five non-photographic artworks. Store a temporary JSON array outside the repository. Use the fields of `candidateSchema` in `tools/generate-curator-candidates.mjs` and the following additional fields.
+
+- `medium` is `photograph`, `painting`, `drawing`, `woodcut`, `woodblock`, `print`, `lithograph`, `engraving` or `etching`. Include the exact medium in `tags`. Interleave photographs and artworks for play.
+- `license` is `public-domain`, `CC0`, `CC-BY` or `CC-BY-SA`. Include the full attribution and terms in `rights`. Set `rights_url` to the verifying record or licence and include it in `source_urls`.
+- `source_urls` begins with a primary collection catalogue entry, followed by an independent source on another host documenting the same site or corroborating the pin. Use stable HTTPS links. `image_url` must be the direct final JPEG, PNG or WebP URL.
+- For `year_range` use the exact year as a string or a full documented date such as `4 March 1861`. Date photographs by exposure or documented event and artworks by creation. The place must be a specific depicted site. Provide an informative, spoiler-free place clue in `case_note`.
+- Set `audit_passed` to true only after reopening the records and visually matching the file to the catalogue. Confirm the year, coordinates, subject, evidence, attribution and permission to display it publicly. Find replacements for disputed records, uncertain dates, generic locations, duplicates and poorly supported rights. Software checks structure and availability. The research task must verify the historical claims.
+
+Use a clean checkout of the current main branch. Replace the date with the scheduled Sunday and the path with the researched file. Check for an existing edition first. The first command checks public approved records, dates, the 5/5 split, evidence fields, duplicates and image downloads before appending the full batch locally. Omit `--write` for a dry run.
+
+```sh
+node tools/weekly-edition.mjs YYYY-MM-DD /path/to/batch.json --write
+node tools/check-weekly.mjs
+node tools/check-game.mjs
+```
+
+Verify a ten-row append in `data/images.json` without changes to previous records. Commit only that file, push without force to `main`, check the GitHub Pages build and compare the live data to the committed file. Verify that `https://chronoscope.world/?set=weekly-YYYY-MM-DD` opens the ten-case edition. The game includes these records in the archive, practice and future daily rotations. If an edition already exists, verify it instead of adding a second batch. Correct or withdraw a weekly case through the repository. Never change database access policies or publish private submissions for this task.
 
 ## Submission Cleanup
 
@@ -219,7 +237,7 @@ Rejected submissions have a delete button in the curator dashboard. The delete p
 
 ## If Published Cases Do Not Show On Another Device
 
-Public devices can only see rows that exist in Supabase `public.images` with `approved = true`.
+Database cases appear when `public.images.approved` is true. Sunday editions are maintained in the repository, separately from the database curator dashboard.
 
 If a case appears only on your own computer, it was probably saved in browser `localStorage` or left in `public.submissions`. Local browser data never publishes to other devices.
 
